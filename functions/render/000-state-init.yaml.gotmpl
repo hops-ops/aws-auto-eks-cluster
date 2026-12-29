@@ -43,6 +43,14 @@
 {{ $kms := $spec.kms | default (dict) }}
 {{ $iamControlPlaneRole := $iam.controlPlaneRole | default (dict) }}
 {{ $iamNodeRole := $iam.nodeRole | default (dict) }}
+{{ $iamNodeAccessEntry := $iamNodeRole.accessEntry | default (dict) }}
+{{ $iamResourceTaggingPolicy := $iam.resourceTaggingPolicy | default (dict) }}
+{{ $kmsAlias := $kms.alias | default (dict) }}
+{{ $clusterAuthConfig := $spec.clusterAuth | default (dict) }}
+{{ $clusterAuthEnabled := true }}
+{{ if hasKey $clusterAuthConfig "enabled" }}
+  {{ $clusterAuthEnabled = $clusterAuthConfig.enabled }}
+{{ end }}
 
 {{ $effective := dict
   "clusterName" $spec.clusterName
@@ -71,16 +79,33 @@
   "encryptionEnabled" ($spec.encryptionEnabled | default true)
   "managementPolicies" ($spec.managementPolicies | default (list "*"))
   "externalName" ($spec.externalName | default "")
+  "forProvider" ($spec.forProvider | default (dict))
   "iam" (dict
     "controlPlaneRole" (dict
       "externalName" ($iamControlPlaneRole.externalName | default "")
+      "forProvider" ($iamControlPlaneRole.forProvider | default (dict))
     )
     "nodeRole" (dict
       "externalName" ($iamNodeRole.externalName | default "")
+      "forProvider" ($iamNodeRole.forProvider | default (dict))
+      "accessEntry" (dict
+        "forProvider" ($iamNodeAccessEntry.forProvider | default (dict))
+      )
+    )
+    "resourceTaggingPolicy" (dict
+      "externalName" ($iamResourceTaggingPolicy.externalName | default "")
+      "forProvider" ($iamResourceTaggingPolicy.forProvider | default (dict))
     )
   )
   "kms" (dict
     "externalName" ($kms.externalName | default "")
+    "forProvider" ($kms.forProvider | default (dict))
+    "alias" (dict
+      "externalName" ($kmsAlias.externalName | default "")
+    )
+  )
+  "clusterAuth" (dict
+    "enabled" $clusterAuthEnabled
   )
   "adminRoleArn" ($spec.adminRoleArn | default "")
   "accessEntries" ($spec.accessEntries | default (list))
@@ -91,6 +116,7 @@
   "oidc" (dict
     "enabled" ($oidcConfig.enabled | default false)
     "externalName" ($oidcConfig.externalName | default "")
+    "forProvider" ($oidcConfig.forProvider | default (dict))
   )
   "storage" (dict
     "defaultClass" (dict

@@ -15,6 +15,9 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation (printf "sg-ingress-%d" $i) }}
+    {{- if $rule.externalName }}
+    crossplane.io/external-name: {{ $rule.externalName | toJson }}
+    {{- end }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -38,6 +41,10 @@ spec:
     ipProtocol: {{ $rule.ipProtocol }}
     securityGroupId: {{ $obs.cluster.securityGroupId }}
     tags: {{ merge (dict "Name" $ruleName) $am.tags | toJson }}
+    {{- /* securityGroupRules.ingress[].forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := ($rule.forProvider | default dict) }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}

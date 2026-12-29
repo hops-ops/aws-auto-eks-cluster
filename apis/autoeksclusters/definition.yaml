@@ -53,6 +53,40 @@ spec:
                     Use with managementPolicies excluding "Delete" to adopt without risk of deletion.
                     Example: "my-existing-cluster"
 
+                forProvider:
+                  type: object
+                  description: |
+                    Overrides for the EKS Cluster's forProvider. Each key replaces
+                    the whole value the composition writes for that key, or adds
+                    one it does not write. tags is the complete tag map ({} for
+                    none): it replaces the Name and hops.ops.com.ai tags and
+                    spec.tags on this resource. For an import this is where the
+                    live accessConfig, encryptionConfig, computeConfig or
+                    vpcConfig is stated when it is not what the composition
+                    writes; a stated block is the whole block.
+                  x-kubernetes-preserve-unknown-fields: true
+                  properties:
+                    tags:
+                      type: object
+                      additionalProperties:
+                        type: string
+
+                # ClusterAuth
+                clusterAuth:
+                  type: object
+                  description: |
+                    ClusterAuth reads a token for the cluster and writes a kubeconfig
+                    Secret named after the cluster into this namespace. It ignores
+                    managementPolicies: it is written even when they are ["Observe"].
+                  properties:
+                    enabled:
+                      type: boolean
+                      description: |
+                        Render the ClusterAuth. Set to false for an Observe-only import:
+                        no kubeconfig Secret is written, and nothing that needs one
+                        (ProviderConfigs, node config, default StorageClass) is rendered.
+                      default: true
+
                 # Required fields
                 clusterName:
                   type: string
@@ -209,6 +243,30 @@ spec:
                         Existing KMS key ID to import (not ARN).
                         Use with managementPolicies excluding "Delete" to adopt without risk of deletion.
                         Example: "12345678-1234-1234-1234-123456789012"
+                    forProvider:
+                      type: object
+                      description: |
+                        Overrides for the KMS Key's forProvider. Each key replaces the
+                        whole value the composition writes for that key, or adds one
+                        it does not write. tags is the complete tag map ({} for none):
+                        it replaces the Name and hops.ops.com.ai tags and spec.tags on
+                        this resource. description and deletionWindowInDays are stated
+                        here.
+                      x-kubernetes-preserve-unknown-fields: true
+                      properties:
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
+                    alias:
+                      type: object
+                      description: KMS alias for the secrets key.
+                      properties:
+                        externalName:
+                          type: string
+                          description: |
+                            Name of an existing alias to import, with or without the
+                            "alias/" prefix. Defaults to <clusterName>-secrets.
 
                 # IAM Role configuration
                 iam:
@@ -225,6 +283,21 @@ spec:
                             Existing IAM role name for the control plane to import (not ARN).
                             Use with managementPolicies excluding "Delete" to adopt without risk of deletion.
                             Example: "my-cluster-controlplane"
+                        forProvider:
+                          type: object
+                          description: |
+                            Overrides for the control plane IAM Role's forProvider. Each
+                            key replaces the whole value the composition writes for that
+                            key, or adds one it does not write. tags is the complete tag
+                            map ({} for none): it replaces the Name and hops.ops.com.ai
+                            tags and spec.tags on this resource. path is also used
+                            wherever the role ARN is written.
+                          x-kubernetes-preserve-unknown-fields: true
+                          properties:
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
                     nodeRole:
                       type: object
                       description: Node IAM role configuration.
@@ -235,6 +308,57 @@ spec:
                             Existing IAM role name for node groups to import (not ARN).
                             Use with managementPolicies excluding "Delete" to adopt without risk of deletion.
                             Example: "my-cluster-node"
+                        forProvider:
+                          type: object
+                          description: |
+                            Overrides for the node IAM Role's forProvider. Each key
+                            replaces the whole value the composition writes for that key,
+                            or adds one it does not write. tags is the complete tag map
+                            ({} for none): it replaces the Name and hops.ops.com.ai tags
+                            and spec.tags on this resource. path is also used wherever the
+                            role ARN is written.
+                          x-kubernetes-preserve-unknown-fields: true
+                          properties:
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
+                        accessEntry:
+                          type: object
+                          description: The node role's EKS access entry.
+                          properties:
+                            forProvider:
+                              type: object
+                              description: |
+                                Overrides for the node AccessEntry's forProvider. Each key
+                                replaces the whole value the composition writes for that
+                                key (type), or adds one it does not write.
+                              x-kubernetes-preserve-unknown-fields: true
+                    resourceTaggingPolicy:
+                      type: object
+                      description: The <clusterName>-resource-tagging IAM policy attached to the control plane role.
+                      properties:
+                        externalName:
+                          type: string
+                          description: |
+                            Existing IAM policy name to import (not ARN). For a policy
+                            with a path, also set forProvider.path.
+                        forProvider:
+                          type: object
+                          description: |
+                            Overrides for the resource tagging IAM Policy's forProvider.
+                            Each key replaces the whole value the composition writes for
+                            that key, or adds one it does not write. tags is the complete
+                            tag map ({} for none): it replaces the Name and
+                            hops.ops.com.ai tags and spec.tags on this resource. path is
+                            also used for the policy ARN in the attachment's external
+                            name.
+                          x-kubernetes-preserve-unknown-fields: true
+                          properties:
+                            tags:
+                              type: object
+                              additionalProperties:
+                                type: string
 
                 # Access Entries - optional list of custom admin access
                 accessEntries:
@@ -327,6 +451,23 @@ spec:
                           ipProtocol:
                             type: string
                             description: IP protocol (tcp, udp, icmp, or -1 for all).
+                          externalName:
+                            type: string
+                            description: ID (sgr-...) of an existing security group rule to import. AWS assigns it; without it the rule is created.
+                          forProvider:
+                            type: object
+                            description: |
+                              Overrides for the SecurityGroupIngressRule's forProvider. Each
+                              key replaces the whole value the composition writes for that
+                              key, or adds one it does not write. tags is the complete tag
+                              map ({} for none): it replaces the Name and hops.ops.com.ai
+                              tags and spec.tags on this resource.
+                            x-kubernetes-preserve-unknown-fields: true
+                            properties:
+                              tags:
+                                type: object
+                                additionalProperties:
+                                  type: string
 
                 # OIDC Provider (for IRSA)
                 oidc:
@@ -345,6 +486,21 @@ spec:
                         Existing OIDC provider ARN to import.
                         Use with managementPolicies excluding "Delete" to adopt without risk of deletion.
                         Example: "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE"
+                    forProvider:
+                      type: object
+                      description: |
+                        Overrides for the IAM OIDC provider's forProvider. Each key
+                        replaces the whole value the composition writes for that key,
+                        or adds one it does not write. tags is the complete tag map
+                        ({} for none): it replaces the Name and hops.ops.com.ai tags
+                        and spec.tags on this resource. clientIdList and
+                        thumbprintList are stated here.
+                      x-kubernetes-preserve-unknown-fields: true
+                      properties:
+                        tags:
+                          type: object
+                          additionalProperties:
+                            type: string
 
                 # Node Configuration
                 nodeConfig:

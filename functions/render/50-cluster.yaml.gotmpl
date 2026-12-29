@@ -60,6 +60,10 @@ spec:
       {{- else }}
       subnetIds: {{ $am.cluster.subnetIds | toJson }}
       {{- end }}
+    {{- /* forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}

@@ -38,7 +38,9 @@ EXAMPLES := \
     examples/autoeksclusters/test/example.yaml::examples/autoeksclusters/test/mocks/observed-resources/steps/3 \
     examples/autoeksclusters/test/example.yaml::examples/autoeksclusters/test/mocks/observed-resources/steps/4 \
     examples/autoeksclusters/test/example.yaml::examples/autoeksclusters/test/mocks/observed-resources/steps/5 \
-    examples/autoeksclusters/with-network/test/example.yaml::examples/autoeksclusters/with-network/test/mocks/observed-resources/steps/1
+    examples/autoeksclusters/with-network/test/example.yaml::examples/autoeksclusters/with-network/test/mocks/observed-resources/steps/1 \
+    examples/autoeksclusters/import-observe.yaml:: \
+    examples/autoeksclusters/import-observe.yaml::examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1
 
 # Render all examples (parallel execution, output shown per-job when complete)
 render\:all:

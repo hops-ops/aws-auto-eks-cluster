@@ -23,6 +23,10 @@ spec:
       name: {{ $am.cluster.name }}-node
     region: {{ $am.cluster.region }}
     type: EC2
+    {{- /* iam.nodeRole.accessEntry.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.iam.nodeRole.accessEntry.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}

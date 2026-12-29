@@ -1,0 +1,441 @@
+import models.io.upbound.dev.meta.v1alpha1 as metav1alpha1
+
+# Importing an existing EKS Auto Mode cluster with managementPolicies
+# ["Observe"] must plan no change:
+#   - every RolePolicyAttachment carries the external name the provider
+#     identifies it by, <role name in AWS>/<policy ARN>;
+#   - a forProvider stated for one resource replaces what the composition
+#     writes, key by key (tags: the whole tag map of that one resource);
+#   - no kubeconfig Secret is written when clusterAuth.enabled is false.
+#
+# assertResources compares maps as subsets, so every exact tag map is
+# asserted together with its size: "(length(tags))".
+
+_iam = "iam.aws.m.upbound.io/v1beta1"
+_eks = "eks.aws.m.upbound.io/v1beta1"
+_kms = "kms.aws.m.upbound.io/v1beta1"
+_ready = [{type = "Ready", status = "True", reason = "Available"}]
+_key_arn = "arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012"
+
+# Tag keys and values YAML would read as something else if written unquoted.
+_odd_tags = {
+    "aws:cloudformation:stack-name" = "eksctl-prod/cluster: 1"
+    "team/owner" = "platform team"
+    "cost center" = "123"
+    "enabled" = "true"
+    "empty" = ""
+    "null" = "null"
+    "version" = "1.30"
+    "note" = "a: b #c, {d} [e] 'f' \"g\""
+    "yes" = "no"
+}
+
+_stamped = lambda name: str -> {str:str} {
+    {
+        Name = name
+        team = "platform"
+        "hops.ops.com.ai/managed" = "true"
+        "hops.ops.com.ai/autoekscluster" = "legacy"
+    }
+}
+
+_observed = lambda apiVersion: str, kind: str, name: str, resource: str, atProvider: {str:} -> any {
+    {
+        apiVersion = apiVersion
+        kind = kind
+        metadata = {
+            name = name
+            annotations = {
+                "crossplane.io/composition-resource-name" = resource
+                "gotemplating.fn.crossplane.io/composition-resource-name" = resource
+            }
+        }
+        status = {conditions = _ready, atProvider = atProvider}
+    }
+}
+
+_cp_role = _observed(_iam, "Role", "legacy-controlplane", "iam-role-controlplane", {
+    arn = "arn:aws:iam::123456789012:role/legacy-controlplane"
+    id = "legacy-controlplane"
+})
+_node_role = _observed(_iam, "Role", "legacy-node", "iam-role-node", {
+    arn = "arn:aws:iam::123456789012:role/legacy-node"
+    id = "legacy-node"
+})
+_key = _observed(_kms, "Key", "legacy-secrets", "kms-key", {
+    arn = _key_arn
+    keyId = "12345678-1234-1234-1234-123456789012"
+})
+_cluster = _observed(_eks, "Cluster", "legacy", "cluster", {
+    endpoint = "https://EXAMPLE.gr7.us-east-1.eks.amazonaws.com"
+    identity = [{oidc = [{issuer = "https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE"}]}]
+    vpcConfig = {
+        clusterSecurityGroupId = "sg-0123456789abcdef0"
+        subnetIds = ["subnet-aaa", "subnet-bbb"]
+    }
+})
+_all_observed = [_cp_role, _node_role, _key, _cluster]
+
+_test = lambda name: str, overrides: {str:}, observed: [any], assertions: [any] -> any {
+    metav1alpha1.CompositionTest {
+        metadata.name = name
+        spec = {
+            compositionPath = "apis/autoeksclusters/composition.yaml"
+            xrdPath = "apis/autoeksclusters/definition.yaml"
+            timeoutSeconds = 120
+            validate = False
+            xr = {
+                apiVersion = "aws.hops.ops.com.ai/v1alpha1"
+                kind = "AutoEKSCluster"
+                metadata.name = "legacy"
+                spec = {
+                    clusterName = "legacy"
+                    region = "us-east-1"
+                    accountId = "123456789012"
+                    version = "1.33"
+                    subnetIds = ["subnet-aaa", "subnet-bbb"]
+                    tags = {team = "platform"}
+                } | overrides
+            }
+            observedResources = observed
+            assertResources = assertions
+        }
+    }
+}
+
+_attachment = lambda name: str, externalName: str -> any {
+    {
+        apiVersion = _iam
+        kind = "RolePolicyAttachment"
+        metadata = {
+            name = "legacy-${name}"
+            annotations = {"crossplane.io/external-name" = externalName}
+        }
+        spec.managementPolicies = ["Observe"]
+    }
+}
+
+_exact_tags = lambda apiVersion: str, kind: str, name: str, tags: {str:str} -> any {
+    {
+        apiVersion = apiVersion
+        kind = kind
+        metadata.name = name
+        spec.forProvider = {
+            tags = tags
+            "(length(tags))" = len(tags)
+        }
+    }
+}
+
+_no_external_name = {"(contains(keys(@), 'crossplane.io/external-name'))" = False}
+
+_cp = "eksctl-legacy-cluster-ServiceRole-1A2B3C"
+_node = "legacy-auto-nodes"
+_aws_managed = "arn:aws:iam::aws:policy"
+
+_ingress = {
+    description = "Allow VPN"
+    ipProtocol = "tcp"
+    fromPort = 443
+    toPort = 443
+    cidrIpv4 = "10.0.0.0/8"
+}
+
+_items = [
+    # Adopted roles and policy keep their names in AWS: the attachments are
+    # found by them. AWS managed policies and a customer managed policy with a
+    # path.
+    _test("import-attachment-external-names", {
+        managementPolicies = ["Observe"]
+        iam = {
+            controlPlaneRole.externalName = _cp
+            nodeRole.externalName = _node
+            resourceTaggingPolicy = {
+                externalName = "LegacyResourceTagging"
+                forProvider.path = "/eks/"
+            }
+        }
+    }, [_cp_role], [
+        _attachment("cp-block-storage", "${_cp}/${_aws_managed}/AmazonEKSBlockStoragePolicy")
+        _attachment("cp-cluster", "${_cp}/${_aws_managed}/AmazonEKSClusterPolicy")
+        _attachment("cp-compute", "${_cp}/${_aws_managed}/AmazonEKSComputePolicy")
+        _attachment("cp-lb", "${_cp}/${_aws_managed}/AmazonEKSLoadBalancingPolicy")
+        _attachment("cp-network", "${_cp}/${_aws_managed}/AmazonEKSNetworkingPolicy")
+        _attachment("cp-resource-tagging", "${_cp}/arn:aws:iam::123456789012:policy/eks/LegacyResourceTagging")
+        _attachment("node-ecr", "${_node}/${_aws_managed}/AmazonEC2ContainerRegistryPullOnly")
+        _attachment("node-worker", "${_node}/${_aws_managed}/AmazonEKSWorkerNodeMinimalPolicy")
+        {
+            apiVersion = _iam
+            kind = "Policy"
+            metadata = {
+                name = "legacy-resource-tagging"
+                annotations = {"crossplane.io/external-name" = "LegacyResourceTagging"}
+            }
+            spec.forProvider.path = "/eks/"
+        }
+    ])
+
+    # Without external names the roles and policy are named after the managed
+    # resources, and so are the attachments.
+    _test("attachment-external-names-default-names", {
+        managementPolicies = ["Observe"]
+    }, [_cp_role], [
+        _attachment("cp-cluster", "legacy-controlplane/${_aws_managed}/AmazonEKSClusterPolicy")
+        _attachment("cp-resource-tagging", "legacy-controlplane/arn:aws:iam::123456789012:policy/legacy-resource-tagging")
+        _attachment("node-worker", "legacy-node/${_aws_managed}/AmazonEKSWorkerNodeMinimalPolicy")
+    ])
+
+    # A node role with another name and a path: its ARN is written with both
+    # wherever the composition computes it.
+    _test("import-node-role-arn-follows-name-and-path", {
+        managementPolicies = ["Observe"]
+        iam.nodeRole = {externalName = _node, forProvider.path = "/eks/"}
+    }, _all_observed, [
+        {
+            apiVersion = _eks
+            kind = "Cluster"
+            metadata.name = "legacy"
+            spec.forProvider.computeConfig.nodeRoleArn = "arn:aws:iam::123456789012:role/eks/legacy-auto-nodes"
+        }
+        {
+            apiVersion = _eks
+            kind = "AccessPolicyAssociation"
+            metadata.name = "legacy-node-policy"
+            spec.forProvider.principalArn = "arn:aws:iam::123456789012:role/eks/legacy-auto-nodes"
+        }
+        {
+            apiVersion = _iam
+            kind = "Role"
+            metadata.name = "legacy-node"
+            spec.forProvider.path = "/eks/"
+        }
+    ])
+
+    # forProvider.tags is the whole tag map of that one resource: nothing the
+    # composition stamps survives, and odd strings arrive intact.
+    _test("import-tags-replace-stamped-tags", {
+        managementPolicies = ["Observe"]
+        externalName = "legacy"
+        forProvider.tags = _odd_tags
+        iam = {
+            controlPlaneRole.forProvider.tags = _odd_tags
+            nodeRole.forProvider.tags = {}
+            resourceTaggingPolicy.forProvider.tags = {Owner = "data"}
+        }
+        kms.forProvider.tags = {}
+        oidc = {enabled = True, forProvider.tags = {}}
+        securityGroupRules = {
+            enabled = True
+            ingress = [_ingress | {externalName = "sgr-0123456789abcdef0", forProvider.tags = _odd_tags}]
+        }
+    }, _all_observed, [
+        _exact_tags(_eks, "Cluster", "legacy", _odd_tags)
+        _exact_tags(_iam, "Role", "legacy-controlplane", _odd_tags)
+        _exact_tags(_iam, "Role", "legacy-node", {})
+        _exact_tags(_iam, "Policy", "legacy-resource-tagging", {Owner = "data"})
+        _exact_tags(_kms, "Key", "legacy-secrets", {})
+        _exact_tags(_iam, "OpenIDConnectProvider", "legacy", {})
+        _exact_tags("ec2.aws.m.upbound.io/v1beta1", "SecurityGroupIngressRule", "legacy-sg-rule-0", _odd_tags)
+        {
+            apiVersion = "ec2.aws.m.upbound.io/v1beta1"
+            kind = "SecurityGroupIngressRule"
+            metadata = {
+                name = "legacy-sg-rule-0"
+                annotations = {"crossplane.io/external-name" = "sgr-0123456789abcdef0"}
+            }
+        }
+    ])
+
+    # No forProvider: exactly the tags the composition has always written.
+    _test("tags-absent-unchanged", {
+        oidc.enabled = True
+        securityGroupRules = {enabled = True, ingress = [_ingress]}
+    }, _all_observed, [
+        _exact_tags(_eks, "Cluster", "legacy", _stamped("legacy"))
+        _exact_tags(_iam, "Role", "legacy-controlplane", _stamped("legacy-controlplane"))
+        _exact_tags(_iam, "Role", "legacy-node", _stamped("legacy-node"))
+        _exact_tags(_iam, "Policy", "legacy-resource-tagging", _stamped("legacy-resource-tagging"))
+        _exact_tags(_kms, "Key", "legacy-secrets", _stamped("legacy-secrets"))
+        _exact_tags(_iam, "OpenIDConnectProvider", "legacy", _stamped("legacy"))
+        _exact_tags("ec2.aws.m.upbound.io/v1beta1", "SecurityGroupIngressRule", "legacy-sg-rule-0", _stamped("legacy-sg-rule-0"))
+    ])
+
+    # Values the composition fixes, stated by an import.
+    _test("import-fixed-values-stated", {
+        managementPolicies = ["Observe"]
+        forProvider = {
+            accessConfig = {
+                authenticationMode = "API_AND_CONFIG_MAP"
+                bootstrapClusterCreatorAdminPermissions = False
+            }
+            encryptionConfig = {
+                provider.keyArn = _key_arn
+                resources = ["secrets"]
+            }
+        }
+        kms = {
+            forProvider = {
+                description = "legacy: secrets"
+                deletionWindowInDays = 30
+            }
+            alias.externalName = "alias/eks/legacy"
+        }
+        iam = {
+            controlPlaneRole.forProvider.assumeRolePolicy = """{"Version":"2012-10-17","Statement":[]}"""
+            nodeRole.accessEntry.forProvider.type = "EC2_LINUX"
+            resourceTaggingPolicy.forProvider.policy = """{"Version":"2012-10-17","Statement":[]}"""
+        }
+        oidc = {
+            enabled = True
+            forProvider = {
+                clientIdList = ["sts.amazonaws.com", "legacy"]
+                thumbprintList = ["06b25927c42a721631c1efd9431e648fa62e1e39"]
+            }
+        }
+    }, _all_observed, [
+        {
+            apiVersion = _eks
+            kind = "Cluster"
+            metadata.name = "legacy"
+            spec.forProvider = {
+                accessConfig = {
+                    authenticationMode = "API_AND_CONFIG_MAP"
+                    bootstrapClusterCreatorAdminPermissions = False
+                }
+                encryptionConfig = {provider.keyArn = _key_arn, resources = ["secrets"]}
+            }
+        }
+        {
+            apiVersion = _kms
+            kind = "Key"
+            metadata.name = "legacy-secrets"
+            spec.forProvider = {description = "legacy: secrets", deletionWindowInDays = 30}
+        }
+        {
+            apiVersion = _kms
+            kind = "Alias"
+            metadata = {
+                name = "legacy-secrets"
+                annotations = {"crossplane.io/external-name" = "alias/eks/legacy"}
+            }
+        }
+        {
+            apiVersion = _iam
+            kind = "Role"
+            metadata.name = "legacy-controlplane"
+            spec.forProvider.assumeRolePolicy = """{"Version":"2012-10-17","Statement":[]}"""
+        }
+        {
+            apiVersion = _iam
+            kind = "Policy"
+            metadata.name = "legacy-resource-tagging"
+            spec.forProvider.policy = """{"Version":"2012-10-17","Statement":[]}"""
+        }
+        {
+            apiVersion = _eks
+            kind = "AccessEntry"
+            metadata.name = "legacy-node-access"
+            spec.forProvider.type = "EC2_LINUX"
+        }
+        {
+            apiVersion = _iam
+            kind = "OpenIDConnectProvider"
+            metadata.name = "legacy"
+            spec.forProvider = {
+                clientIdList = ["sts.amazonaws.com", "legacy"]
+                "(length(clientIdList))" = 2
+                thumbprintList = ["06b25927c42a721631c1efd9431e648fa62e1e39"]
+                "(length(thumbprintList))" = 1
+            }
+        }
+    ])
+
+    # Nothing stated: the values the composition has always written.
+    _test("fixed-values-absent-unchanged", {
+        oidc.enabled = True
+    }, _all_observed, [
+        {
+            apiVersion = _eks
+            kind = "Cluster"
+            metadata.name = "legacy"
+            spec.forProvider = {
+                accessConfig = {
+                    authenticationMode = "API"
+                    bootstrapClusterCreatorAdminPermissions = True
+                }
+                computeConfig.nodeRoleArn = "arn:aws:iam::123456789012:role/legacy-node"
+                encryptionConfig = {provider.keyArn = _key_arn, resources = ["secrets"]}
+            }
+        }
+        {
+            apiVersion = _kms
+            kind = "Key"
+            metadata.name = "legacy-secrets"
+            spec.forProvider = {
+                description = "Encryption key for EKS secrets in cluster legacy"
+                deletionWindowInDays = 7
+            }
+        }
+        {
+            apiVersion = _kms
+            kind = "Alias"
+            metadata = {name = "legacy-secrets", annotations = _no_external_name}
+        }
+        {
+            apiVersion = _iam
+            kind = "Policy"
+            metadata = {name = "legacy-resource-tagging", annotations = _no_external_name}
+        }
+        {
+            apiVersion = _eks
+            kind = "AccessEntry"
+            metadata.name = "legacy-node-access"
+            spec.forProvider.type = "EC2"
+        }
+        {
+            apiVersion = _eks
+            kind = "AccessPolicyAssociation"
+            metadata.name = "legacy-node-policy"
+            spec.forProvider.principalArn = "arn:aws:iam::123456789012:role/legacy-node"
+        }
+        {
+            apiVersion = _iam
+            kind = "OpenIDConnectProvider"
+            metadata.name = "legacy"
+            spec.forProvider = {
+                clientIdList = ["sts.amazonaws.com"]
+                thumbprintList = ["9e99a48a9960b14926bb7f3b02e22da2b0ab7280"]
+            }
+        }
+        # The ClusterAuth is rendered unless switched off.
+        {
+            apiVersion = _eks
+            kind = "ClusterAuth"
+            metadata.name = "legacy"
+        }
+    ])
+
+    # An Observe-only import switches the ClusterAuth off: no kubeconfig
+    # Secret is written for a cluster that is only being observed.
+    _test("import-cluster-auth-disabled", {
+        managementPolicies = ["Observe"]
+        clusterAuth.enabled = False
+    }, _all_observed, [
+        {
+            apiVersion = _eks
+            kind = "Cluster"
+            metadata.name = "legacy"
+        }
+        {
+            apiVersion = "aws.hops.ops.com.ai/v1alpha1"
+            kind = "AutoEKSCluster"
+            metadata.name = "legacy"
+            spec.crossplane = {
+                "(length(resourceRefs[?kind == 'ClusterAuth']))" = 0
+                "(length(resourceRefs[?kind == 'Cluster']))" = 1
+            }
+        }
+    ])
+]
+
+items = _items

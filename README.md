@@ -266,6 +266,50 @@ spec:
 2. Apply the manifest - Crossplane will adopt the resources
 3. Once stable, optionally add "Delete" to managementPolicies for full management
 
+#### Observe only, with zero planned change
+
+To prove an existing cluster matches before managing it, import with
+`managementPolicies: ["Observe"]` and state what is in AWS today.
+
+**External names.** `externalName` (cluster), `iam.controlPlaneRole.externalName`,
+`iam.nodeRole.externalName`, `iam.resourceTaggingPolicy.externalName` (names,
+not ARNs), `kms.externalName` (key ID), `kms.alias.externalName`,
+`oidc.externalName` (ARN) and `securityGroupRules.ingress[].externalName`
+(`sgr-...`). Role policy attachments need no field: the composition always
+writes their external name, `<role name>/<policy ARN>`, which is how the
+provider identifies them. A role with another name or a path is written with
+both wherever its ARN appears.
+
+**`forProvider`.** Each of these resources takes a `forProvider` next to its
+external name: the cluster (`spec.forProvider`), `iam.controlPlaneRole`,
+`iam.nodeRole`, `iam.resourceTaggingPolicy`, `kms`, `oidc`, each
+`securityGroupRules.ingress[]` entry, and `iam.nodeRole.accessEntry`. Each key
+replaces the whole value the composition writes for that key, or adds one it
+does not write. Leave it out to keep the composition's values.
+
+| To state | Set |
+|----------|-----|
+| A resource's tags | `<resource>.forProvider.tags`: the complete tag map of that one resource. It replaces `Name`, the `hops.ops.com.ai/*` tags and `spec.tags`. `{}` means no tags |
+| Authentication mode, creator admin | `forProvider.accessConfig` (whole block) |
+| Encryption resources or key | `forProvider.encryptionConfig` (whole block, including `provider.keyArn`) |
+| Endpoint access, subnets | `forProvider.vpcConfig` (whole block) |
+| KMS key description, deletion window | `kms.forProvider.description`, `kms.forProvider.deletionWindowInDays` |
+| OIDC client IDs, thumbprints | `oidc.forProvider.clientIdList`, `oidc.forProvider.thumbprintList` |
+| Role trust policy, path | `iam.<role>.forProvider.assumeRolePolicy`, `.path` |
+| Resource tagging policy document, path | `iam.resourceTaggingPolicy.forProvider.policy`, `.path` |
+| Node access entry type | `iam.nodeRole.accessEntry.forProvider.type` |
+
+**ClusterAuth.** `ClusterAuth` ignores `managementPolicies`: it writes a
+kubeconfig Secret for the cluster as soon as the cluster is observed. Set
+`clusterAuth.enabled: false` for an Observe-only import. It defaults to `true`
+because a managed cluster switched to `["Observe"]` still needs its kubeconfig.
+
+See `examples/autoeksclusters/import-observe.yaml`.
+
+**Not importable yet.** A cluster without secrets encryption, or encrypted with
+a key that has no alias; a cluster without the node access entry; ARNs outside
+the `aws` partition.
+
 ## Using AutoEKSCluster
 
 Reference the cluster's status fields in downstream resources:
@@ -341,6 +385,11 @@ spec:
 | `iam.nodeRole.externalName` | No | - | Existing node IAM role name to import |
 | `kms.externalName` | No | - | Existing KMS key ID to import (not ARN) |
 | `oidc.externalName` | No | - | Existing OIDC provider ARN to import |
+| `kms.alias.externalName` | No | `<clusterName>-secrets` | Existing KMS alias to import |
+| `iam.resourceTaggingPolicy.externalName` | No | - | Existing resource tagging IAM policy name to import |
+| `securityGroupRules.ingress[].externalName` | No | - | Existing security group rule ID (`sgr-...`) to import |
+| `forProvider`, `<resource>.forProvider` | No | - | Per-resource overrides: each key replaces the composition's whole value; `tags` is the complete tag map |
+| `clusterAuth.enabled` | No | `true` | Render the ClusterAuth (kubeconfig Secret). Set `false` for an Observe-only import |
 | `tags` | No | `{hops.ops.com.ai/managed: "true"}` | Additional AWS tags merged with defaults and propagated to Auto Mode resources where supported |
 | `labels` | No | `{hops.ops.com.ai/managed: "true"}` | Additional Kubernetes labels merged with defaults |
 | `permissionsBoundary` | No | - | IAM permissions boundary ARN |

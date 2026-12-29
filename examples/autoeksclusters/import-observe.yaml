@@ -1,0 +1,96 @@
+# Observe an existing EKS Auto Mode cluster without changing it.
+#
+# - managementPolicies ["Observe"]: nothing is created, updated or deleted.
+# - externalName fields are the names AWS knows the resources by. Role policy
+#   attachments need none: the composition writes <role name>/<policy ARN>.
+# - forProvider states what a resource looks like today wherever that is not
+#   what the composition would write. Each key replaces the composition's
+#   whole value for that key; tags is the whole tag map of that one resource
+#   and replaces Name, hops.ops.com.ai/* and spec.tags.
+# - clusterAuth.enabled false: no kubeconfig Secret is written for a cluster
+#   that is only being observed.
+apiVersion: aws.hops.ops.com.ai/v1alpha1
+kind: AutoEKSCluster
+metadata:
+  name: legacy
+  namespace: example-env
+spec:
+  managementPolicies: ["Observe"]
+  clusterName: legacy
+  region: us-east-1
+  accountId: "123456789012"
+  version: "1.33"
+  subnetIds:
+    - subnet-0123456789abcdef0
+    - subnet-0123456789abcdef1
+  providerConfigRef:
+    name: workloads
+    kind: ProviderConfig
+  privateAccess: true
+  publicAccess: true
+
+  clusterAuth:
+    enabled: false
+
+  # The EKS cluster
+  externalName: legacy
+  forProvider:
+    accessConfig:
+      authenticationMode: API_AND_CONFIG_MAP
+      bootstrapClusterCreatorAdminPermissions: false
+    tags:
+      "aws:cloudformation:stack-name": eksctl-legacy-cluster
+      Team: platform
+
+  iam:
+    controlPlaneRole:
+      externalName: eksctl-legacy-cluster-ServiceRole-1A2B3C4D5E6F
+      forProvider:
+        tags:
+          "aws:cloudformation:stack-name": eksctl-legacy-cluster
+    nodeRole:
+      externalName: legacy-auto-nodes
+      forProvider:
+        path: /eks/
+        tags: {}
+    resourceTaggingPolicy:
+      externalName: LegacyResourceTagging
+      forProvider:
+        path: /eks/
+        tags: {}
+
+  kms:
+    externalName: 12345678-1234-1234-1234-123456789012
+    forProvider:
+      description: "legacy: Kubernetes secrets"
+      deletionWindowInDays: 30
+      tags:
+        Team: platform
+    alias:
+      externalName: alias/eks/legacy
+
+  oidc:
+    enabled: true
+    externalName: arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/ABCDEF1234567890
+    forProvider:
+      thumbprintList:
+        - 06b25927c42a721631c1efd9431e648fa62e1e39
+      tags: {}
+
+  securityGroupRules:
+    enabled: true
+    ingress:
+      - description: Allow VPN
+        ipProtocol: tcp
+        fromPort: 443
+        toPort: 443
+        cidrIpv4: 10.0.0.0/8
+        externalName: sgr-0123456789abcdef0
+        forProvider:
+          tags: {}
+
+  storage:
+    defaultClass:
+      enabled: false
+  nodeConfig:
+    enabled: false

@@ -35,6 +35,10 @@ spec:
     {{- if $am.iam.permissionsBoundary }}
     permissionsBoundary: {{ $am.iam.permissionsBoundary }}
     {{- end }}
+    {{- /* iam.controlPlaneRole.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.iam.controlPlaneRole.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
@@ -69,6 +73,10 @@ spec:
     tags: {{ merge (dict "Name" (printf "%s-node" $am.cluster.name)) $am.tags | toJson }}
     {{- if $am.iam.permissionsBoundary }}
     permissionsBoundary: {{ $am.iam.permissionsBoundary }}
+    {{- end }}
+    {{- /* iam.nodeRole.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.iam.nodeRole.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
     {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}

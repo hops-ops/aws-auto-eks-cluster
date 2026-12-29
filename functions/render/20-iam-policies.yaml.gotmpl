@@ -12,6 +12,9 @@ metadata:
   labels: {{ merge (dict "policy" (printf "%s-resource-tagging" $am.cluster.name)) $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-policy-resource-tagging" }}
+    {{- if $am.iam.resourceTaggingPolicy.externalName }}
+    crossplane.io/external-name: {{ $am.iam.resourceTaggingPolicy.externalName | toJson }}
+    {{- end }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -111,6 +114,10 @@ spec:
         ]
       }
     tags: {{ merge (dict "Name" (printf "%s-resource-tagging" $am.cluster.name)) $am.tags | toJson }}
+    {{- /* iam.resourceTaggingPolicy.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.iam.resourceTaggingPolicy.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
