@@ -75,6 +75,10 @@ _cluster = _observed(_eks, "Cluster", "legacy", "cluster", {
     }
 })
 _all_observed = [_cp_role, _node_role, _key, _cluster]
+_node_access_observed = [
+    _observed(_eks, "AccessEntry", "legacy-node-access", "access-entry-node", {})
+    _observed(_eks, "AccessPolicyAssociation", "legacy-node-access-policy", "access-policy-node", {})
+]
 
 _test = lambda name: str, overrides: {str:}, observed: [any], assertions: [any] -> any {
     metav1alpha1.CompositionTest {
@@ -540,6 +544,140 @@ _items = [
     }, _all_observed, [
         _cluster_encryption(True)
         _composed({Key = 1, Alias = 1})
+    ])
+
+    # Add-ons, by their name in EKS. Auto Mode has none of its own, so any
+    # name is taken; one Kubernetes would refuse is only changed in the name of
+    # the managed resource. forProvider replaces what is written, key by key.
+    _test("import-additional-addons", {
+        managementPolicies = ["Observe"]
+        addons.additional = [
+            {
+                name = "amazon-cloudwatch-observability"
+                version = "v4.1.0-eksbuild.1"
+                configurationValues = """{"containerLogs":{"enabled":false}}"""
+                forProvider = {
+                    tags = _odd_tags
+                    resolveConflictsOnCreate = "NONE"
+                    podIdentityAssociation = [{roleArn = "arn:aws:iam::123456789012:role/agent", serviceAccount = "cloudwatch-agent"}]
+                }
+            }
+            {name = "stormforge_optimize-Live"}
+            {name = "coredns", forProvider = {serviceAccountRoleArn = "arn:aws:iam::123456789012:role/dns", tags = {}}}
+        ]
+    }, _all_observed, [
+        _exact_tags(_eks, "Addon", "legacy-amazon-cloudwatch-observability", _odd_tags)
+        {
+            apiVersion = _eks
+            kind = "Addon"
+            metadata.name = "legacy-amazon-cloudwatch-observability"
+            spec = {
+                managementPolicies = ["Observe"]
+                forProvider = {
+                    addonName = "amazon-cloudwatch-observability"
+                    addonVersion = "v4.1.0-eksbuild.1"
+                    clusterName = "legacy"
+                    configurationValues = """{"containerLogs":{"enabled":false}}"""
+                    region = "us-east-1"
+                    resolveConflictsOnCreate = "NONE"
+                    resolveConflictsOnUpdate = "OVERWRITE"
+                    podIdentityAssociation = [{roleArn = "arn:aws:iam::123456789012:role/agent", serviceAccount = "cloudwatch-agent"}]
+                }
+            }
+        }
+        # Nothing but its name.
+        _exact_tags(_eks, "Addon", "legacy-stormforge-optimize-live", _stamped("legacy-stormforge-optimize-live"))
+        {
+            apiVersion = _eks
+            kind = "Addon"
+            metadata.name = "legacy-stormforge-optimize-live"
+            spec.forProvider = {
+                "(sort(keys(@)))" = ["addonName", "clusterName", "region", "resolveConflictsOnCreate", "resolveConflictsOnUpdate", "tags"]
+                addonName = "stormforge_optimize-Live"
+            }
+        }
+        _exact_tags(_eks, "Addon", "legacy-coredns", {})
+        {
+            apiVersion = _eks
+            kind = "Addon"
+            metadata.name = "legacy-coredns"
+            spec.forProvider.serviceAccountRoleArn = "arn:aws:iam::123456789012:role/dns"
+        }
+        _composed({Addon = 3})
+    ])
+
+    # None unless listed. They wait for the cluster, and stay while it is not
+    # Ready: what stops being rendered is deleted.
+    _test("no-addons-by-default", {}, _all_observed, [
+        _composed({Addon = 0})
+    ])
+    _test("addons-wait-for-the-cluster", {
+        addons.additional = [{name = "metrics-server"}]
+    }, [_cp_role, _node_role, _key], [
+        _composed({Addon = 0})
+    ])
+    _test("addons-stay-while-the-cluster-is-not-ready", {
+        addons.additional = [{name = "metrics-server"}]
+    }, [_cp_role, _node_role, _key, _cluster | {status.conditions = [{type = "Ready", status = "False", reason = "Unavailable"}]}], [
+        _composed({Addon = 1})
+    ])
+    _test("addons-are-deleted-before-the-cluster", {
+        addons.additional = [{name = "metrics-server"}]
+    }, _all_observed + [_observed(_eks, "Addon", "legacy-metrics-server", "addon-metrics-server", {})], [
+        {
+            apiVersion = "protection.crossplane.io/v1beta1"
+            kind = "Usage"
+            metadata.name = "legacy-delete-addon-metrics-server-before-cluster"
+            spec = {
+                of.resourceRef.name = "legacy"
+                by.resourceRef.name = "legacy-metrics-server"
+            }
+        }
+    ])
+
+    # A node role without an access entry: neither the entry nor the
+    # association of AmazonEKSAutoNodePolicy is rendered, nor what orders their
+    # deletion. The role and its attachments stay, and the Usages of the
+    # cluster with its two roles and its key.
+    _test("import-without-node-access-entry", {
+        managementPolicies = ["Observe"]
+        iam.nodeRole = {externalName = _node, accessEntry.enabled = False}
+    }, _all_observed + _node_access_observed, [
+        {
+            apiVersion = _iam
+            kind = "Role"
+            metadata = {name = "legacy-node", annotations = {"crossplane.io/external-name" = _node}}
+        }
+        _attachment("node-worker", "${_node}/${_aws_managed}/AmazonEKSWorkerNodeMinimalPolicy")
+        _composed({Role = 2, RolePolicyAttachment = 8, AccessEntry = 0, AccessPolicyAssociation = 0, Usage = 3})
+    ])
+    # One that has an entry without that policy states the entry with the
+    # others.
+    _test("import-node-access-entry-without-its-policy", {
+        managementPolicies = ["Observe"]
+        iam.nodeRole = {externalName = _node, accessEntry.enabled = False}
+        accessEntries = [{principalArn = "arn:aws:iam::123456789012:role/${_node}", type = "EC2"}]
+    }, _all_observed, [
+        {
+            apiVersion = _eks
+            kind = "AccessEntry"
+            metadata.name = "legacy-custom-0"
+            spec.forProvider = {
+                principalArn = "arn:aws:iam::123456789012:role/${_node}"
+                type = "EC2"
+            }
+        }
+        _composed({AccessEntry = 1, AccessPolicyAssociation = 0})
+    ])
+    _test("node-access-entry-enabled-true-is-the-default", {
+        iam.nodeRole.accessEntry.enabled = True
+    }, _all_observed + _node_access_observed, [
+        {
+            apiVersion = _eks
+            kind = "AccessPolicyAssociation"
+            metadata.name = "legacy-node-access-policy"
+        }
+        _composed({AccessEntry = 1, AccessPolicyAssociation = 1, Usage = 6})
     ])
 ]
 

@@ -1,0 +1,59 @@
+# Observe an EKS Auto Mode cluster that has EKS add-ons, and whose node role
+# has an access entry without the policy AmazonEKSAutoNodePolicy.
+#
+# - addons.additional names each add-on as EKS does and takes version,
+#   configurationValues and forProvider. The composition makes no IAM role for
+#   them: one that has a role states it in forProvider, as
+#   serviceAccountRoleArn (IRSA) or podIdentityAssociation.
+# - iam.nodeRole.accessEntry.enabled false: neither the node role's access
+#   entry nor that policy is rendered. The entry there is goes in
+#   accessEntries; a node role without any entry has none there.
+#
+# See import-observe.yaml for what else an import states.
+apiVersion: aws.hops.ops.com.ai/v1alpha1
+kind: AutoEKSCluster
+metadata:
+  name: legacy
+  namespace: example-env
+spec:
+  managementPolicies: ["Observe"]
+  externalName: legacy
+  clusterName: legacy
+  region: us-east-1
+  accountId: "123456789012"
+  version: "1.33"
+  subnetIds:
+    - subnet-0123456789abcdef0
+    - subnet-0123456789abcdef1
+  clusterAuth:
+    enabled: false
+  iam:
+    nodeRole:
+      externalName: AmazonEKSAutoNodeRole
+      accessEntry:
+        enabled: false
+  accessEntries:
+    - principalArn: arn:aws:iam::123456789012:role/AmazonEKSAutoNodeRole
+      type: EC2
+      forProvider:
+        tags: {}
+  addons:
+    additional:
+      - name: amazon-cloudwatch-observability
+        version: v4.1.0-eksbuild.1
+        configurationValues: '{"containerLogs":{"enabled":false}}'
+        forProvider:
+          podIdentityAssociation:
+            - roleArn: arn:aws:iam::123456789012:role/cloudwatch-agent
+              serviceAccount: cloudwatch-agent
+          tags:
+            Team: platform
+      - name: metrics-server
+        version: v0.7.2-eksbuild.3
+        forProvider:
+          tags: {}
+  nodeConfig:
+    enabled: false
+  storage:
+    defaultClass:
+      enabled: false

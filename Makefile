@@ -42,7 +42,8 @@ EXAMPLES := \
     examples/autoeksclusters/import-observe.yaml:: \
     examples/autoeksclusters/import-observe.yaml::examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1 \
     examples/autoeksclusters/import-observe-access-entries.yaml::examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1 \
-    examples/autoeksclusters/import-observe-console.yaml::examples/autoeksclusters/import-observe-console/test/mocks/observed-resources/steps/1
+    examples/autoeksclusters/import-observe-console.yaml::examples/autoeksclusters/import-observe-console/test/mocks/observed-resources/steps/1 \
+    examples/autoeksclusters/import-observe-addons.yaml::examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1
 
 # Render all examples (parallel execution, output shown per-job when complete)
 render\:all:

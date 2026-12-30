@@ -44,6 +44,10 @@
 {{ $iamControlPlaneRole := $iam.controlPlaneRole | default (dict) }}
 {{ $iamNodeRole := $iam.nodeRole | default (dict) }}
 {{ $iamNodeAccessEntry := $iamNodeRole.accessEntry | default (dict) }}
+{{ $nodeAccessEntryEnabled := true }}
+{{ if hasKey $iamNodeAccessEntry "enabled" }}
+  {{ $nodeAccessEntryEnabled = $iamNodeAccessEntry.enabled }}
+{{ end }}
 {{ $iamResourceTaggingPolicy := $iam.resourceTaggingPolicy | default (dict) }}
 {{ $resourceTaggingPolicyEnabled := true }}
 {{ if hasKey $iamResourceTaggingPolicy "enabled" }}
@@ -100,6 +104,7 @@
       "externalName" ($iamNodeRole.externalName | default "")
       "forProvider" ($iamNodeRole.forProvider | default (dict))
       "accessEntry" (dict
+        "enabled" $nodeAccessEntryEnabled
         "forProvider" ($iamNodeAccessEntry.forProvider | default (dict))
       )
     )
@@ -121,6 +126,7 @@
   )
   "adminRoleArn" ($spec.adminRoleArn | default "")
   "accessEntries" ($spec.accessEntries | default (list))
+  "additionalAddons" (($spec.addons | default (dict)).additional | default (list))
   "securityGroupRules" (dict
     "enabled" ($sgRules.enabled | default false)
     "ingress" ($sgRules.ingress | default (list))

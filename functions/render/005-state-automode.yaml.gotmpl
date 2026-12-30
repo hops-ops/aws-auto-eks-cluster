@@ -39,6 +39,8 @@
 {{ $renderProviderConfigs := $obs.clusterAuth.ready }}
 {{ $renderDefaultAdmin := and (ne $eff.adminRoleArn "") $obs.cluster.ready }}
 {{ $renderAccessEntries := $obs.cluster.ready }}
+# Existence, not readiness: an add-on that stops being rendered is deleted.
+{{ $renderAddons := ne $obs.cluster.endpoint "" }}
 {{ $renderOidc := and $eff.oidc.enabled $obs.cluster.ready }}
 {{ $renderSecurityGroupRules := and $eff.securityGroupRules.enabled (ne $obs.cluster.securityGroupId "") }}
 # NodeConfig requires: enabled, clusterAuth ready, security group available, and observed subnets available
@@ -89,6 +91,7 @@
 
   "adminRoleArn" $eff.adminRoleArn
   "accessEntries" $eff.accessEntries
+  "additionalAddons" $eff.additionalAddons
 
   "securityGroupRules" $eff.securityGroupRules
 
@@ -112,6 +115,7 @@
     "clusterAuth" $renderClusterAuth
     "providerConfigs" $renderProviderConfigs
     "accessEntries" $renderAccessEntries
+    "addons" $renderAddons
     "oidc" $renderOidc
     "securityGroupRules" $renderSecurityGroupRules
     "nodeConfig" $renderNodeConfig

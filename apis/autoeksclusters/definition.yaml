@@ -335,8 +335,17 @@ spec:
                                 type: string
                         accessEntry:
                           type: object
-                          description: The node role's EKS access entry.
+                          description: The node role's EKS access entry, and its AmazonEKSAutoNodePolicy.
                           properties:
+                            enabled:
+                              type: boolean
+                              description: |
+                                Render the access entry and the association of
+                                AmazonEKSAutoNodePolicy with it. Defaults to true. Set to
+                                false for a cluster whose node role has no access entry;
+                                one that has an entry without that policy goes in
+                                accessEntries (type EC2). Nodes of the built-in node
+                                pools do not join a cluster that has neither.
                             forProvider:
                               type: object
                               description: |
@@ -383,7 +392,8 @@ spec:
                   type: array
                   description: |
                     Optional list of custom access entries for cluster admins.
-                    The node role access entry is always created automatically.
+                    The node role access entry is created automatically, unless
+                    iam.nodeRole.accessEntry.enabled is false.
                   items:
                     type: object
                     required:
@@ -443,6 +453,55 @@ spec:
                             type: object
                             additionalProperties:
                               type: string
+
+                # Add-ons
+                addons:
+                  type: object
+                  description: |
+                    EKS add-ons. Auto Mode has networking, DNS, block storage, load
+                    balancing and pod identity built in, so none is made unless listed.
+                  properties:
+                    additional:
+                      type: array
+                      description: |
+                        EKS add-ons, by the name EKS knows each by
+                        (amazon-cloudwatch-observability, metrics-server). An add-on
+                        that needs AWS permissions is given a role in its forProvider:
+                        serviceAccountRoleArn, or podIdentityAssociation.
+                      maxItems: 50
+                      x-kubernetes-list-type: map
+                      x-kubernetes-list-map-keys:
+                        - name
+                      items:
+                        type: object
+                        required:
+                          - name
+                        properties:
+                          name:
+                            type: string
+                            description: Name of the add-on in EKS.
+                            minLength: 1
+                            maxLength: 63
+                            pattern: ^[a-zA-Z0-9]([a-zA-Z0-9_-]*[a-zA-Z0-9])?$
+                          version:
+                            type: string
+                          configurationValues:
+                            type: string
+                          forProvider:
+                            type: object
+                            description: |
+                              Overrides for this Addon's forProvider. Each key replaces the
+                              whole value the composition writes for that key, or adds one it
+                              does not write. tags is the complete tag map ({} for none): it
+                              replaces the Name and hops.ops.com.ai tags and spec.tags on
+                              this resource. resolveConflictsOnCreate and
+                              resolveConflictsOnUpdate are stated here.
+                            x-kubernetes-preserve-unknown-fields: true
+                            properties:
+                              tags:
+                                type: object
+                                additionalProperties:
+                                  type: string
 
                 # Security Group Rules
                 securityGroupRules:
