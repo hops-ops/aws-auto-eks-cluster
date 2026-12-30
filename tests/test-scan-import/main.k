@@ -436,6 +436,38 @@ _items = [
             }
         }
     ])
+
+    # accessEntries[].forProvider adds what the composition does not write,
+    # or replaces what it does; its tags are that entry's whole tag map, which
+    # spec.tags never reaches. The entry without one gets what it always has.
+    _test("import-access-entry-forprovider", {
+        managementPolicies = ["Observe"]
+        accessEntries = [
+            {principalArn = "arn:aws:iam::123456789012:role/Tagged", forProvider = {tags = _odd_tags, type = "HYBRID_LINUX"}}
+            {principalArn = "arn:aws:iam::123456789012:role/Plain", kubernetesGroups = ["viewers"]}
+        ]
+    }, _all_observed, [
+        _exact_tags(_eks, "AccessEntry", "legacy-custom-0", _odd_tags)
+        {
+            apiVersion = _eks
+            kind = "AccessEntry"
+            metadata.name = "legacy-custom-0"
+            spec.forProvider = {
+                principalArn = "arn:aws:iam::123456789012:role/Tagged"
+                type = "HYBRID_LINUX"
+            }
+        }
+        {
+            apiVersion = _eks
+            kind = "AccessEntry"
+            metadata.name = "legacy-custom-1"
+            spec.forProvider = {
+                "(sort(keys(@)))" = ["clusterName", "kubernetesGroups", "principalArn", "region", "type"]
+                principalArn = "arn:aws:iam::123456789012:role/Plain"
+                type = "STANDARD"
+            }
+        }
+    ])
 ]
 
 items = _items

@@ -411,6 +411,20 @@ spec:
                                   description: Namespaces for namespace-scoped access.
                                   items:
                                     type: string
+                      forProvider:
+                        type: object
+                        description: |
+                          Overrides for this AccessEntry's forProvider. Each key replaces
+                          the whole value the composition writes for that key, or adds
+                          one it does not write. tags is the complete tag map of the
+                          entry: the composition writes none, and spec.tags does not
+                          reach it.
+                        x-kubernetes-preserve-unknown-fields: true
+                        properties:
+                          tags:
+                            type: object
+                            additionalProperties:
+                              type: string
 
                 # Security Group Rules
                 securityGroupRules:

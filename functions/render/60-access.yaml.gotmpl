@@ -118,6 +118,10 @@ spec:
     {{- if $entry.kubernetesGroups }}
     kubernetesGroups: {{ $entry.kubernetesGroups | toJson }}
     {{- end }}
+    {{- /* accessEntries[].forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $entry.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}

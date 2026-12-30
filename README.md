@@ -283,7 +283,8 @@ both wherever its ARN appears.
 **`forProvider`.** Each of these resources takes a `forProvider` next to its
 external name: the cluster (`spec.forProvider`), `iam.controlPlaneRole`,
 `iam.nodeRole`, `iam.resourceTaggingPolicy`, `kms`, `oidc`, each
-`securityGroupRules.ingress[]` entry, and `iam.nodeRole.accessEntry`. Each key
+`securityGroupRules.ingress[]` entry, `iam.nodeRole.accessEntry`, and each
+`accessEntries[]` entry. Each key
 replaces the whole value the composition writes for that key, or adds one it
 does not write. Leave it out to keep the composition's values.
 
@@ -298,13 +299,15 @@ does not write. Leave it out to keep the composition's values.
 | Role trust policy, path | `iam.<role>.forProvider.assumeRolePolicy`, `.path` |
 | Resource tagging policy document, path | `iam.resourceTaggingPolicy.forProvider.policy`, `.path` |
 | Node access entry type | `iam.nodeRole.accessEntry.forProvider.type` |
+| An access entry's tags | `iam.nodeRole.accessEntry.forProvider.tags`, `accessEntries[].forProvider.tags`. The composition writes none and `spec.tags` does not reach them: tags left out are removed once the entry is managed |
 
 **ClusterAuth.** `ClusterAuth` ignores `managementPolicies`: it writes a
 kubeconfig Secret for the cluster as soon as the cluster is observed. Set
 `clusterAuth.enabled: false` for an Observe-only import. It defaults to `true`
 because a managed cluster switched to `["Observe"]` still needs its kubeconfig.
 
-See `examples/autoeksclusters/import-observe.yaml`.
+See `examples/autoeksclusters/import-observe.yaml` and
+`examples/autoeksclusters/import-observe-access-entries.yaml`.
 
 **Not importable yet.** A cluster without secrets encryption, or encrypted with
 a key that has no alias; a cluster without the node access entry; ARNs outside
