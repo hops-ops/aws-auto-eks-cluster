@@ -237,6 +237,16 @@ spec:
                   type: object
                   description: KMS encryption key configuration for Kubernetes secrets.
                   properties:
+                    enabled:
+                      type: boolean
+                      description: |
+                        Render the KMS Key and its Alias, and encrypt the cluster's
+                        secrets with that key. Defaults to true. Set to false for a
+                        cluster whose secrets are not encrypted with a KMS key of its
+                        own: no Key, no Alias and no encryptionConfig are rendered. EKS
+                        cannot stop encrypting a cluster's secrets, so a key this
+                        resource already composes stays. encryptionEnabled: false
+                        does not do this: the composition reads it as true.
                     externalName:
                       type: string
                       description: |
@@ -338,6 +348,14 @@ spec:
                       type: object
                       description: The <clusterName>-resource-tagging IAM policy attached to the control plane role.
                       properties:
+                        enabled:
+                          type: boolean
+                          description: |
+                            Render the policy and its attachment. Defaults to true. Set to
+                            false for a cluster whose control plane role has no such
+                            policy, as one made in the console. Auto Mode needs it to put
+                            the tags of a NodeClass on what it creates, so nodes of the
+                            nodeConfig NodeClass do not launch without it.
                         externalName:
                           type: string
                           description: |

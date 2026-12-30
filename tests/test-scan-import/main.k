@@ -129,6 +129,25 @@ _exact_tags = lambda apiVersion: str, kind: str, name: str, tags: {str:str} -> a
 
 _no_external_name = {"(contains(keys(@), 'crossplane.io/external-name'))" = False}
 
+# How many resources of each kind the XR composes: what is absent shows here.
+_composed = lambda counts: {str:int} -> any {
+    {
+        apiVersion = "aws.hops.ops.com.ai/v1alpha1"
+        kind = "AutoEKSCluster"
+        metadata.name = "legacy"
+        spec.crossplane = {"(length(resourceRefs[?kind == '${kind}']))" = count for kind, count in counts}
+    }
+}
+
+_cluster_encryption = lambda encrypted: bool -> any {
+    {
+        apiVersion = _eks
+        kind = "Cluster"
+        metadata.name = "legacy"
+        spec.forProvider = {"(contains(keys(@), 'encryptionConfig'))" = encrypted}
+    }
+}
+
 _cp = "eksctl-legacy-cluster-ServiceRole-1A2B3C"
 _node = "legacy-auto-nodes"
 _aws_managed = "arn:aws:iam::aws:policy"
@@ -467,6 +486,60 @@ _items = [
                 type = "STANDARD"
             }
         }
+    ])
+
+    # A cluster made in the console: its secrets are not encrypted with a KMS
+    # key of its own, and its role has only the policies AWS manages. Neither
+    # the key nor the policy is rendered, and no encryptionConfig is stated.
+    # The cluster does not wait for a key.
+    _test("import-without-key-and-tagging-policy", {
+        managementPolicies = ["Observe"]
+        kms.enabled = False
+        iam.resourceTaggingPolicy.enabled = False
+    }, [_cp_role, _node_role, _cluster], [
+        _cluster_encryption(False)
+        _composed({Key = 0, Alias = 0, Policy = 0, RolePolicyAttachment = 7, Cluster = 1, AccessEntry = 1})
+    ])
+
+    # Each switch is its own.
+    _test("import-without-key", {
+        managementPolicies = ["Observe"]
+        kms.enabled = False
+    }, [_cp_role, _node_role, _cluster], [
+        _cluster_encryption(False)
+        _composed({Key = 0, Alias = 0, Policy = 1, RolePolicyAttachment = 8})
+    ])
+    _test("import-without-tagging-policy", {
+        managementPolicies = ["Observe"]
+        iam.resourceTaggingPolicy.enabled = False
+    }, _all_observed, [
+        _cluster_encryption(True)
+        _composed({Key = 1, Alias = 1, Policy = 0, RolePolicyAttachment = 7})
+    ])
+
+    # EKS cannot stop encrypting a cluster's secrets: turning the key off once
+    # it is composed must not drop it, which would schedule its deletion.
+    _test("a-composed-key-stays", {
+        kms.enabled = False
+    }, _all_observed, [
+        _cluster_encryption(True)
+        _composed({Key = 1, Alias = 1})
+    ])
+
+    # Said out loud, true is the default; and encryptionEnabled false renders
+    # what it always has, a key.
+    _test("enabled-true-is-the-default", {
+        kms.enabled = True
+        iam.resourceTaggingPolicy.enabled = True
+    }, _all_observed, [
+        _cluster_encryption(True)
+        _composed({Key = 1, Alias = 1, Policy = 1, RolePolicyAttachment = 8})
+    ])
+    _test("encryption-enabled-false-is-unchanged", {
+        encryptionEnabled = False
+    }, _all_observed, [
+        _cluster_encryption(True)
+        _composed({Key = 1, Alias = 1})
     ])
 ]
 

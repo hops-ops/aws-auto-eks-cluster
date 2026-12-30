@@ -1,0 +1,61 @@
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: shop-controlplane
+  namespace: example-env
+  annotations:
+    crossplane.io/composition-resource-name: iam-role-controlplane
+    gotemplating.fn.crossplane.io/composition-resource-name: iam-role-controlplane
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+  atProvider:
+    arn: arn:aws:iam::123456789012:role/AmazonEKSAutoClusterRole
+    id: AmazonEKSAutoClusterRole
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: Role
+metadata:
+  name: shop-node
+  namespace: example-env
+  annotations:
+    crossplane.io/composition-resource-name: iam-role-node
+    gotemplating.fn.crossplane.io/composition-resource-name: iam-role-node
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+  atProvider:
+    arn: arn:aws:iam::123456789012:role/AmazonEKSAutoNodeRole
+    id: AmazonEKSAutoNodeRole
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Cluster
+metadata:
+  name: shop
+  namespace: example-env
+  annotations:
+    crossplane.io/composition-resource-name: cluster
+    gotemplating.fn.crossplane.io/composition-resource-name: cluster
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+  atProvider:
+    arn: arn:aws:eks:us-east-1:123456789012:cluster/shop
+    endpoint: https://EXAMPLE.gr7.us-east-1.eks.amazonaws.com
+    id: shop
+    identity:
+      - oidc:
+          - issuer: https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE
+    status: ACTIVE
+    vpcConfig:
+      clusterSecurityGroupId: sg-0123456789abcdef0
+      subnetIds:
+        - subnet-0123456789abcdef0
+        - subnet-0123456789abcdef1

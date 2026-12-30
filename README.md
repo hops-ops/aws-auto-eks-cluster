@@ -294,10 +294,11 @@ does not write. Leave it out to keep the composition's values.
 | Authentication mode, creator admin | `forProvider.accessConfig` (whole block) |
 | Encryption resources or key | `forProvider.encryptionConfig` (whole block, including `provider.keyArn`) |
 | Endpoint access, subnets | `forProvider.vpcConfig` (whole block) |
+| No KMS key of the cluster's own | `kms.enabled: false`: no Key, Alias or `encryptionConfig`. (`encryptionEnabled: false` has no effect: the composition reads it as `true`) |
 | KMS key description, deletion window | `kms.forProvider.description`, `kms.forProvider.deletionWindowInDays` |
 | OIDC client IDs, thumbprints | `oidc.forProvider.clientIdList`, `oidc.forProvider.thumbprintList` |
 | Role trust policy, path | `iam.<role>.forProvider.assumeRolePolicy`, `.path` |
-| Resource tagging policy document, path | `iam.resourceTaggingPolicy.forProvider.policy`, `.path` |
+| Resource tagging policy document, path | `iam.resourceTaggingPolicy.forProvider.policy`, `.path`; the control plane role has no such policy: `iam.resourceTaggingPolicy.enabled: false` |
 | Node access entry type | `iam.nodeRole.accessEntry.forProvider.type` |
 | An access entry's tags | `iam.nodeRole.accessEntry.forProvider.tags`, `accessEntries[].forProvider.tags`. The composition writes none and `spec.tags` does not reach them: tags left out are removed once the entry is managed |
 
@@ -306,12 +307,18 @@ kubeconfig Secret for the cluster as soon as the cluster is observed. Set
 `clusterAuth.enabled: false` for an Observe-only import. It defaults to `true`
 because a managed cluster switched to `["Observe"]` still needs its kubeconfig.
 
-See `examples/autoeksclusters/import-observe.yaml` and
-`examples/autoeksclusters/import-observe-access-entries.yaml`.
+**What `hops scan` writes.** `kms.enabled: false`, and no other `kms` field, for
+a cluster whose `describe-cluster` answer has no `encryptionConfig`.
+`iam.resourceTaggingPolicy.enabled: false` for one whose control plane role has
+no customer managed policy attached. A cluster made in the console with the
+default settings needs both. Neither field is written otherwise.
 
-**Not importable yet.** A cluster without secrets encryption, or encrypted with
-a key that has no alias; a cluster without the node access entry; ARNs outside
-the `aws` partition.
+See `examples/autoeksclusters/import-observe.yaml`,
+`examples/autoeksclusters/import-observe-access-entries.yaml` and
+`examples/autoeksclusters/import-observe-console.yaml`.
+
+**Not importable yet.** An encryption key that has no alias; a cluster without
+the node access entry; EKS add-ons; ARNs outside the `aws` partition.
 
 ## Using AutoEKSCluster
 
@@ -351,9 +358,9 @@ spec:
 |----------|---------|-----------|
 | `iam.Role` (controlplane) | EKS control plane permissions | Always |
 | `iam.Role` (node) | Node instance permissions | Always |
-| `iam.Policy` (resource-tagging) | Extra permissions for custom Auto Mode resource tags | When tags are propagated to Auto Mode resources |
+| `iam.Policy` (resource-tagging) | Extra permissions for custom Auto Mode resource tags | When tags are propagated to Auto Mode resources, unless `iam.resourceTaggingPolicy.enabled` is `false` |
 | `iam.RolePolicyAttachment` (6x) | AWS managed policy attachments | When roles ready |
-| `kms.Key` + `kms.Alias` | Secrets encryption | When encryption enabled |
+| `kms.Key` + `kms.Alias` | Secrets encryption | Unless `kms.enabled` is `false` |
 | `eks.Cluster` | EKS cluster with Auto Mode | When IAM/KMS ready |
 | `eks.ClusterAuth` | Kubeconfig generation | When cluster ready |
 | `eks.AccessEntry` + `AccessPolicyAssociation` | Cluster access | When cluster ready |
@@ -388,8 +395,10 @@ spec:
 | `iam.nodeRole.externalName` | No | - | Existing node IAM role name to import |
 | `kms.externalName` | No | - | Existing KMS key ID to import (not ARN) |
 | `oidc.externalName` | No | - | Existing OIDC provider ARN to import |
+| `kms.enabled` | No | `true` | Encrypt secrets with a KMS key made here. `false` renders no Key, Alias or `encryptionConfig`; a key already composed stays |
 | `kms.alias.externalName` | No | `<clusterName>-secrets` | Existing KMS alias to import |
 | `iam.resourceTaggingPolicy.externalName` | No | - | Existing resource tagging IAM policy name to import |
+| `iam.resourceTaggingPolicy.enabled` | No | `true` | Render the resource tagging IAM policy and its attachment |
 | `securityGroupRules.ingress[].externalName` | No | - | Existing security group rule ID (`sgr-...`) to import |
 | `forProvider`, `<resource>.forProvider` | No | - | Per-resource overrides: each key replaces the composition's whole value; `tags` is the complete tag map |
 | `clusterAuth.enabled` | No | `true` | Render the ClusterAuth (kubeconfig Secret). Set `false` for an Observe-only import |
