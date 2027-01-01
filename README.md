@@ -266,6 +266,69 @@ spec:
 2. Apply the manifest - Crossplane will adopt the resources
 3. Once stable, optionally add "Delete" to managementPolicies for full management
 
+#### Observe only, with zero planned change
+
+To prove an existing cluster matches before managing it, import with
+`managementPolicies: ["Observe"]` and state what is in AWS today.
+
+**External names.** `externalName` (cluster), `iam.controlPlaneRole.externalName`,
+`iam.nodeRole.externalName`, `iam.resourceTaggingPolicy.externalName` (names,
+not ARNs), `kms.externalName` (key ID), `kms.alias.externalName`,
+`oidc.externalName` (ARN) and `securityGroupRules.ingress[].externalName`
+(`sgr-...`). Role policy attachments need no field: the composition always
+writes their external name, `<role name>/<policy ARN>`, which is how the
+provider identifies them. A role with another name or a path is written with
+both wherever its ARN appears.
+
+**`forProvider`.** Each of these resources takes a `forProvider` next to its
+external name: the cluster (`spec.forProvider`), `iam.controlPlaneRole`,
+`iam.nodeRole`, `iam.resourceTaggingPolicy`, `kms`, `oidc`, each
+`securityGroupRules.ingress[]` entry, `iam.nodeRole.accessEntry`, and each
+`accessEntries[]` and `addons.additional[]` entry. Each key
+replaces the whole value the composition writes for that key, or adds one it
+does not write. Leave it out to keep the composition's values.
+
+| To state | Set |
+|----------|-----|
+| A resource's tags | `<resource>.forProvider.tags`: the complete tag map of that one resource. It replaces `Name`, the `hops.ops.com.ai/*` tags and `spec.tags`. `{}` means no tags |
+| Authentication mode, creator admin | `forProvider.accessConfig` (whole block) |
+| Encryption resources or key | `forProvider.encryptionConfig` (whole block, including `provider.keyArn`) |
+| Endpoint access, subnets | `forProvider.vpcConfig` (whole block) |
+| No KMS key of the cluster's own | `kms.enabled: false`: no Key, Alias or `encryptionConfig`. (`encryptionEnabled: false` has no effect: the composition reads it as `true`) |
+| Encryption with a key that is not the cluster's own (shared, another account's, without an alias) | `kms.enabled: false` and `forProvider.encryptionConfig`: no Key or Alias, and the cluster is still encrypted with the key stated |
+| KMS key description, deletion window | `kms.forProvider.description`, `kms.forProvider.deletionWindowInDays` |
+| OIDC client IDs, thumbprints | `oidc.forProvider.clientIdList`, `oidc.forProvider.thumbprintList` |
+| Role trust policy, path | `iam.<role>.forProvider.assumeRolePolicy`, `.path` |
+| Resource tagging policy document, path | `iam.resourceTaggingPolicy.forProvider.policy`, `.path`; the control plane role has no such policy: `iam.resourceTaggingPolicy.enabled: false` |
+| Node access entry type | `iam.nodeRole.accessEntry.forProvider.type` |
+| No access entry for the node role, or one without `AmazonEKSAutoNodePolicy` | `iam.nodeRole.accessEntry.enabled: false`: neither the entry nor the policy's association. An entry there is goes in `accessEntries` with `type: EC2` |
+| Add-ons | an entry of `addons.additional` each: `name` as EKS knows it, `version`, `configurationValues`, `forProvider`. Their IAM roles are not made here: `forProvider.serviceAccountRoleArn` or `forProvider.podIdentityAssociation`; a role left out is removed once the add-on is managed |
+| An access entry's tags | `iam.nodeRole.accessEntry.forProvider.tags`, `accessEntries[].forProvider.tags`. The composition writes none and `spec.tags` does not reach them: tags left out are removed once the entry is managed |
+
+**ClusterAuth.** `ClusterAuth` ignores `managementPolicies`: it writes a
+kubeconfig Secret for the cluster as soon as the cluster is observed. Set
+`clusterAuth.enabled: false` for an Observe-only import. It defaults to `true`
+because a managed cluster switched to `["Observe"]` still needs its kubeconfig.
+
+**What `hops scan` writes.** `kms.enabled: false`, and no other `kms` field, for
+a cluster whose `describe-cluster` answer has no `encryptionConfig`.
+`iam.resourceTaggingPolicy.enabled: false` for one whose control plane role has
+no customer managed policy attached. A cluster made in the console with the
+default settings needs both. `kms.enabled: false` with
+`forProvider.encryptionConfig` for one encrypted with a key that is not its own;
+the key is not imported. `iam.nodeRole.accessEntry.enabled: false` for a node
+role without an access entry, or whose entry lacks `AmazonEKSAutoNodePolicy`; the
+entry is then one of `accessEntries`. An entry of `addons.additional` for each
+add-on. None of these is written for a cluster that does not need it.
+
+See `examples/autoeksclusters/import-observe.yaml`,
+`examples/autoeksclusters/import-observe-access-entries.yaml`,
+`examples/autoeksclusters/import-observe-console.yaml` and
+`examples/autoeksclusters/import-observe-addons.yaml`.
+
+**Not importable yet.** A cluster without a node role (no built-in node pools);
+ARNs outside the `aws` partition.
+
 ## Using AutoEKSCluster
 
 Reference the cluster's status fields in downstream resources:
@@ -304,12 +367,13 @@ spec:
 |----------|---------|-----------|
 | `iam.Role` (controlplane) | EKS control plane permissions | Always |
 | `iam.Role` (node) | Node instance permissions | Always |
-| `iam.Policy` (resource-tagging) | Extra permissions for custom Auto Mode resource tags | When tags are propagated to Auto Mode resources |
+| `iam.Policy` (resource-tagging) | Extra permissions for custom Auto Mode resource tags | When tags are propagated to Auto Mode resources, unless `iam.resourceTaggingPolicy.enabled` is `false` |
 | `iam.RolePolicyAttachment` (6x) | AWS managed policy attachments | When roles ready |
-| `kms.Key` + `kms.Alias` | Secrets encryption | When encryption enabled |
+| `kms.Key` + `kms.Alias` | Secrets encryption | Unless `kms.enabled` is `false` |
 | `eks.Cluster` | EKS cluster with Auto Mode | When IAM/KMS ready |
 | `eks.ClusterAuth` | Kubeconfig generation | When cluster ready |
-| `eks.AccessEntry` + `AccessPolicyAssociation` | Cluster access | When cluster ready |
+| `eks.AccessEntry` + `AccessPolicyAssociation` | Cluster access | When cluster ready; the node role's unless `iam.nodeRole.accessEntry.enabled` is `false` |
+| `eks.Addon` | EKS add-ons | One for each entry of `addons.additional`, once the cluster exists |
 | `iam.OpenIDConnectProvider` | IRSA support | When OIDC enabled |
 | `ec2.SecurityGroupIngressRule` | Custom ingress rules | When SG rules enabled |
 | `kubernetes.Object` (NodeClass) | Karpenter node configuration | When cluster auth ready |
@@ -341,6 +405,13 @@ spec:
 | `iam.nodeRole.externalName` | No | - | Existing node IAM role name to import |
 | `kms.externalName` | No | - | Existing KMS key ID to import (not ARN) |
 | `oidc.externalName` | No | - | Existing OIDC provider ARN to import |
+| `kms.enabled` | No | `true` | Encrypt secrets with a KMS key made here. `false` renders no Key, Alias or `encryptionConfig`; a key already composed stays |
+| `kms.alias.externalName` | No | `<clusterName>-secrets` | Existing KMS alias to import |
+| `iam.resourceTaggingPolicy.externalName` | No | - | Existing resource tagging IAM policy name to import |
+| `iam.resourceTaggingPolicy.enabled` | No | `true` | Render the resource tagging IAM policy and its attachment |
+| `securityGroupRules.ingress[].externalName` | No | - | Existing security group rule ID (`sgr-...`) to import |
+| `forProvider`, `<resource>.forProvider` | No | - | Per-resource overrides: each key replaces the composition's whole value; `tags` is the complete tag map |
+| `clusterAuth.enabled` | No | `true` | Render the ClusterAuth (kubeconfig Secret). Set `false` for an Observe-only import |
 | `tags` | No | `{hops.ops.com.ai/managed: "true"}` | Additional AWS tags merged with defaults and propagated to Auto Mode resources where supported |
 | `labels` | No | `{hops.ops.com.ai/managed: "true"}` | Additional Kubernetes labels merged with defaults |
 | `permissionsBoundary` | No | - | IAM permissions boundary ARN |
@@ -348,6 +419,8 @@ spec:
 | `publicAccess` | No | `false` | Enable public API endpoint |
 | `encryptionEnabled` | No | `true` | Enable KMS secrets encryption |
 | `accessEntries` | No | `[]` | Custom cluster access entries |
+| `iam.nodeRole.accessEntry.enabled` | No | `true` | Render the node role's access entry and its `AmazonEKSAutoNodePolicy` |
+| `addons.additional` | No | `[]` | EKS add-ons, by their name in EKS |
 | `securityGroupRules.enabled` | No | `false` | Enable custom SG rules |
 | `oidc.enabled` | No | `false` | Create OIDC provider for IRSA |
 | `nodeConfig.enabled` | No | `true` | Create NodeClass/NodePool |

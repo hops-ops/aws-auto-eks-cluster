@@ -39,7 +39,12 @@ jobs:
           { "example": "examples/autoeksclusters/test/example.yaml", "observed_resources": "examples/autoeksclusters/test/mocks/observed-resources/steps/3" },
           { "example": "examples/autoeksclusters/test/example.yaml", "observed_resources": "examples/autoeksclusters/test/mocks/observed-resources/steps/4" },
           { "example": "examples/autoeksclusters/test/example.yaml", "observed_resources": "examples/autoeksclusters/test/mocks/observed-resources/steps/5" },
-          { "example": "examples/autoeksclusters/with-network/test/example.yaml", "observed_resources": "examples/autoeksclusters/with-network/test/mocks/observed-resources/steps/1" }
+          { "example": "examples/autoeksclusters/with-network/test/example.yaml", "observed_resources": "examples/autoeksclusters/with-network/test/mocks/observed-resources/steps/1" },
+          { "example": "examples/autoeksclusters/import-observe.yaml" },
+          { "example": "examples/autoeksclusters/import-observe.yaml", "observed_resources": "examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1" },
+          { "example": "examples/autoeksclusters/import-observe-access-entries.yaml", "observed_resources": "examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1" },
+          { "example": "examples/autoeksclusters/import-observe-console.yaml", "observed_resources": "examples/autoeksclusters/import-observe-console/test/mocks/observed-resources/steps/1" },
+          { "example": "examples/autoeksclusters/import-observe-addons.yaml", "observed_resources": "examples/autoeksclusters/import-observe/test/mocks/observed-resources/steps/1" }
         ]
       api_path: apis/autoeksclusters
       error_on_missing_schemas: true

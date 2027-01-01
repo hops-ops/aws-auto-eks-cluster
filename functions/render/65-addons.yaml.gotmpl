@@ -1,0 +1,67 @@
+# code: language=yaml
+# EKS Add-ons: addons.additional, each by its name in EKS
+
+{{ $am := $state.automode }}
+{{ $obs := $state.observed }}
+{{ $readiness := $obs._readiness }}
+
+{{ if $am.render.addons }}
+{{- range $addon := $am.additionalAddons }}
+{{- /* A name may hold "_" and capitals, which a Kubernetes name may not. */}}
+{{- $resource := $addon.name | replace "_" "-" | lower }}
+---
+apiVersion: eks.aws.m.upbound.io/v1beta1
+kind: Addon
+metadata:
+  name: {{ $am.cluster.name }}-{{ $resource }}
+  labels: {{ $am.labels | toJson }}
+  annotations:
+    {{ setResourceNameAnnotation (printf "addon-%s" $resource) }}
+spec:
+  managementPolicies: {{ $am.managementPolicies | toJson }}
+  forProvider:
+    addonName: {{ $addon.name | toJson }}
+    {{- if $addon.version }}
+    addonVersion: {{ $addon.version | quote }}
+    {{- end }}
+    clusterName: {{ $am.cluster.name }}
+    {{- if $addon.configurationValues }}
+    configurationValues: {{ $addon.configurationValues | quote }}
+    {{- end }}
+    region: {{ $am.cluster.region }}
+    resolveConflictsOnCreate: OVERWRITE
+    resolveConflictsOnUpdate: OVERWRITE
+    tags: {{ merge (dict "Name" (printf "%s-%s" $am.cluster.name $resource)) $am.tags | toJson }}
+    {{- /* addons.additional[].forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $addon.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
+  providerConfigRef:
+    name: {{ $am.providerConfig.name }}
+    kind: {{ $am.providerConfig.kind }}
+
+{{- /* Delete the add-on before the Cluster */}}
+{{- if and $obs.cluster.ready (get $readiness (printf "addon-%s" $resource)) }}
+---
+apiVersion: protection.crossplane.io/v1beta1
+kind: Usage
+metadata:
+  name: {{ $am.cluster.name }}-delete-addon-{{ $resource }}-before-cluster
+  labels: {{ $am.labels | toJson }}
+  annotations:
+    {{ setResourceNameAnnotation (printf "delete-addon-%s-before-cluster" $resource) }}
+spec:
+  replayDeletion: true
+  of:
+    apiVersion: eks.aws.m.upbound.io/v1beta1
+    kind: Cluster
+    resourceRef:
+      name: {{ $am.cluster.name }}
+  by:
+    apiVersion: eks.aws.m.upbound.io/v1beta1
+    kind: Addon
+    resourceRef:
+      name: {{ $am.cluster.name }}-{{ $resource }}
+{{- end }}
+{{- end }}
+{{ end }}

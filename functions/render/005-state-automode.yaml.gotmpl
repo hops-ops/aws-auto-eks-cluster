@@ -13,21 +13,34 @@
 # ==============================================================================
 {{ $controlPlaneRoleName := printf "%s-controlplane" $eff.clusterName }}
 {{ $nodeRoleName := printf "%s-node" $eff.clusterName }}
-{{ $controlPlaneRoleArn := printf "arn:aws:iam::%s:role/%s" $eff.accountId $controlPlaneRoleName }}
-{{ $nodeRoleArn := printf "arn:aws:iam::%s:role/%s" $eff.accountId $nodeRoleName }}
+{{ $resourceTaggingPolicyName := printf "%s-resource-tagging" $eff.clusterName }}
+
+# Names and ARNs in AWS. A role or policy keeps the name it has in AWS (its
+# external name, when one is given) and its path (forProvider.path).
+{{ $controlPlaneRoleAwsName := $eff.iam.controlPlaneRole.externalName | default $controlPlaneRoleName }}
+{{ $nodeRoleAwsName := $eff.iam.nodeRole.externalName | default $nodeRoleName }}
+{{ $resourceTaggingPolicyAwsName := $eff.iam.resourceTaggingPolicy.externalName | default $resourceTaggingPolicyName }}
+{{ $controlPlaneRoleArn := printf "arn:aws:iam::%s:role%s%s" $eff.accountId ($eff.iam.controlPlaneRole.forProvider.path | default "/") $controlPlaneRoleAwsName }}
+{{ $nodeRoleArn := printf "arn:aws:iam::%s:role%s%s" $eff.accountId ($eff.iam.nodeRole.forProvider.path | default "/") $nodeRoleAwsName }}
+{{ $resourceTaggingPolicyArn := printf "arn:aws:iam::%s:policy%s%s" $eff.accountId ($eff.iam.resourceTaggingPolicy.forProvider.path | default "/") $resourceTaggingPolicyAwsName }}
 
 # ==============================================================================
 # Render Flags
 # ==============================================================================
 {{ $renderIamRoles := true }}
-{{ $renderIamPolicies := gt (len $nodeClassTags) 0 }}
+{{ $renderIamPolicies := and $eff.iam.resourceTaggingPolicy.enabled (gt (len $nodeClassTags) 0) }}
 {{ $renderIamAttachments := $obs.controlPlaneRole.ready }}
-{{ $renderKms := $eff.encryptionEnabled }}
-{{ $renderCluster := and $obs.controlPlaneRole.ready (or (not $eff.encryptionEnabled) $obs.kms.ready) }}
-{{ $renderClusterAuth := $obs.cluster.ready }}
+# EKS cannot stop encrypting a cluster's secrets: a key that is composed stays
+# when kms.enabled turns false, because dropping it schedules its deletion.
+{{ $encryptionEnabled := or $eff.encryptionEnabled (hasKey $obs._raw "kms-key") }}
+{{ $renderKms := $encryptionEnabled }}
+{{ $renderCluster := and $obs.controlPlaneRole.ready (or (not $encryptionEnabled) $obs.kms.ready) }}
+{{ $renderClusterAuth := and $eff.clusterAuth.enabled $obs.cluster.ready }}
 {{ $renderProviderConfigs := $obs.clusterAuth.ready }}
 {{ $renderDefaultAdmin := and (ne $eff.adminRoleArn "") $obs.cluster.ready }}
 {{ $renderAccessEntries := $obs.cluster.ready }}
+# Existence, not readiness: an add-on that stops being rendered is deleted.
+{{ $renderAddons := ne $obs.cluster.endpoint "" }}
 {{ $renderOidc := and $eff.oidc.enabled $obs.cluster.ready }}
 {{ $renderSecurityGroupRules := and $eff.securityGroupRules.enabled (ne $obs.cluster.securityGroupId "") }}
 # NodeConfig requires: enabled, clusterAuth ready, security group available, and observed subnets available
@@ -52,7 +65,7 @@
     "useSubnetSelector" (and (not $eff.subnetIds) $eff.subnetSelector)
     "privateAccess" $eff.privateAccess
     "publicAccess" $eff.publicAccess
-    "encryptionEnabled" $eff.encryptionEnabled
+    "encryptionEnabled" $encryptionEnabled
   )
 
   "iam" (dict
@@ -60,6 +73,10 @@
     "nodeRoleName" $nodeRoleName
     "controlPlaneRoleArn" $controlPlaneRoleArn
     "nodeRoleArn" $nodeRoleArn
+    "controlPlaneRoleAwsName" $controlPlaneRoleAwsName
+    "nodeRoleAwsName" $nodeRoleAwsName
+    "resourceTaggingPolicyArn" $resourceTaggingPolicyArn
+    "resourceTaggingPolicy" $eff.iam.resourceTaggingPolicy
     "permissionsBoundary" $eff.permissionsBoundary
     "controlPlaneRole" $eff.iam.controlPlaneRole
     "nodeRole" $eff.iam.nodeRole
@@ -69,10 +86,12 @@
   "labels" $eff.labels
   "managementPolicies" $eff.managementPolicies
   "externalName" $eff.externalName
+  "forProvider" $eff.forProvider
   "kms" $eff.kms
 
   "adminRoleArn" $eff.adminRoleArn
   "accessEntries" $eff.accessEntries
+  "additionalAddons" $eff.additionalAddons
 
   "securityGroupRules" $eff.securityGroupRules
 
@@ -96,6 +115,7 @@
     "clusterAuth" $renderClusterAuth
     "providerConfigs" $renderProviderConfigs
     "accessEntries" $renderAccessEntries
+    "addons" $renderAddons
     "oidc" $renderOidc
     "securityGroupRules" $renderSecurityGroupRules
     "nodeConfig" $renderNodeConfig

@@ -43,6 +43,29 @@
 {{ $kms := $spec.kms | default (dict) }}
 {{ $iamControlPlaneRole := $iam.controlPlaneRole | default (dict) }}
 {{ $iamNodeRole := $iam.nodeRole | default (dict) }}
+{{ $iamNodeAccessEntry := $iamNodeRole.accessEntry | default (dict) }}
+{{ $nodeAccessEntryEnabled := true }}
+{{ if hasKey $iamNodeAccessEntry "enabled" }}
+  {{ $nodeAccessEntryEnabled = $iamNodeAccessEntry.enabled }}
+{{ end }}
+{{ $iamResourceTaggingPolicy := $iam.resourceTaggingPolicy | default (dict) }}
+{{ $resourceTaggingPolicyEnabled := true }}
+{{ if hasKey $iamResourceTaggingPolicy "enabled" }}
+  {{ $resourceTaggingPolicyEnabled = $iamResourceTaggingPolicy.enabled }}
+{{ end }}
+{{- /* spec.encryptionEnabled is read with `| default true`, so false has never
+     had an effect. kms.enabled is the switch, and leaves specs that say
+     encryptionEnabled: false rendering what they always did. */}}
+{{ $kmsEnabled := true }}
+{{ if hasKey $kms "enabled" }}
+  {{ $kmsEnabled = $kms.enabled }}
+{{ end }}
+{{ $kmsAlias := $kms.alias | default (dict) }}
+{{ $clusterAuthConfig := $spec.clusterAuth | default (dict) }}
+{{ $clusterAuthEnabled := true }}
+{{ if hasKey $clusterAuthConfig "enabled" }}
+  {{ $clusterAuthEnabled = $clusterAuthConfig.enabled }}
+{{ end }}
 
 {{ $effective := dict
   "clusterName" $spec.clusterName
@@ -68,22 +91,42 @@
   "permissionsBoundary" ($spec.permissionsBoundary | default "")
   "privateAccess" ($spec.privateAccess | default true)
   "publicAccess" ($spec.publicAccess | default false)
-  "encryptionEnabled" ($spec.encryptionEnabled | default true)
+  "encryptionEnabled" (and ($spec.encryptionEnabled | default true) $kmsEnabled)
   "managementPolicies" ($spec.managementPolicies | default (list "*"))
   "externalName" ($spec.externalName | default "")
+  "forProvider" ($spec.forProvider | default (dict))
   "iam" (dict
     "controlPlaneRole" (dict
       "externalName" ($iamControlPlaneRole.externalName | default "")
+      "forProvider" ($iamControlPlaneRole.forProvider | default (dict))
     )
     "nodeRole" (dict
       "externalName" ($iamNodeRole.externalName | default "")
+      "forProvider" ($iamNodeRole.forProvider | default (dict))
+      "accessEntry" (dict
+        "enabled" $nodeAccessEntryEnabled
+        "forProvider" ($iamNodeAccessEntry.forProvider | default (dict))
+      )
+    )
+    "resourceTaggingPolicy" (dict
+      "enabled" $resourceTaggingPolicyEnabled
+      "externalName" ($iamResourceTaggingPolicy.externalName | default "")
+      "forProvider" ($iamResourceTaggingPolicy.forProvider | default (dict))
     )
   )
   "kms" (dict
     "externalName" ($kms.externalName | default "")
+    "forProvider" ($kms.forProvider | default (dict))
+    "alias" (dict
+      "externalName" ($kmsAlias.externalName | default "")
+    )
+  )
+  "clusterAuth" (dict
+    "enabled" $clusterAuthEnabled
   )
   "adminRoleArn" ($spec.adminRoleArn | default "")
   "accessEntries" ($spec.accessEntries | default (list))
+  "additionalAddons" (($spec.addons | default (dict)).additional | default (list))
   "securityGroupRules" (dict
     "enabled" ($sgRules.enabled | default false)
     "ingress" ($sgRules.ingress | default (list))
@@ -91,6 +134,7 @@
   "oidc" (dict
     "enabled" ($oidcConfig.enabled | default false)
     "externalName" ($oidcConfig.externalName | default "")
+    "forProvider" ($oidcConfig.forProvider | default (dict))
   )
   "storage" (dict
     "defaultClass" (dict

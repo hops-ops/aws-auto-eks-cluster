@@ -5,6 +5,11 @@
 {{ $obs := $state.observed }}
 {{ $readiness := $obs._readiness }}
 
+{{- /*
+  The provider identifies a RolePolicyAttachment as <role name>/<policy ARN>
+  and AWS assigns it nothing, so every attachment states it: an Observe-only
+  import finds the attachment by it.
+*/}}
 {{ if $am.render.iamAttachments }}
 # Control plane policy attachments
 ---
@@ -15,6 +20,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-block-storage" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSBlockStoragePolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -33,6 +39,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-cluster" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -51,6 +58,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-compute" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSComputePolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -69,6 +77,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-lb" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSLoadBalancingPolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -87,6 +96,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-network" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSNetworkingPolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -106,6 +116,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-cp-resource-tagging" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.controlPlaneRoleAwsName $am.iam.resourceTaggingPolicyArn | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -129,6 +140,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-node-ecr" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.nodeRoleAwsName "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:
@@ -147,6 +159,7 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "iam-attach-node-worker" }}
+    crossplane.io/external-name: {{ printf "%s/%s" $am.iam.nodeRoleAwsName "arn:aws:iam::aws:policy/AmazonEKSWorkerNodeMinimalPolicy" | toJson }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:

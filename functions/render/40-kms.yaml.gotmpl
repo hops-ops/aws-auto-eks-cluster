@@ -24,6 +24,10 @@ spec:
     description: Encryption key for EKS secrets in cluster {{ $am.cluster.name }}
     region: {{ $am.cluster.region }}
     tags: {{ merge (dict "Name" (printf "%s-secrets" $am.cluster.name)) $am.tags | toJson }}
+    {{- /* kms.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.kms.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
@@ -36,6 +40,9 @@ metadata:
   labels: {{ $am.labels | toJson }}
   annotations:
     {{ setResourceNameAnnotation "kms-alias" }}
+    {{- if $am.kms.alias.externalName }}
+    crossplane.io/external-name: {{ $am.kms.alias.externalName | toJson }}
+    {{- end }}
 spec:
   managementPolicies: {{ $am.managementPolicies | toJson }}
   forProvider:

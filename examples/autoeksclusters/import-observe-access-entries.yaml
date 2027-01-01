@@ -1,0 +1,44 @@
+# Observe the access entries of an existing cluster with their tags.
+#
+# The composition writes no tags on an AccessEntry, and spec.tags does not
+# reach one. forProvider.tags states the whole tag map of that entry ({} for
+# none); tags left out are removed once the entry is managed.
+#
+# See import-observe.yaml for what else an import states.
+apiVersion: aws.hops.ops.com.ai/v1alpha1
+kind: AutoEKSCluster
+metadata:
+  name: legacy
+  namespace: example-env
+spec:
+  managementPolicies: ["Observe"]
+  externalName: legacy
+  clusterName: legacy
+  region: us-east-1
+  accountId: "123456789012"
+  version: "1.33"
+  subnetIds:
+    - subnet-0123456789abcdef0
+    - subnet-0123456789abcdef1
+  clusterAuth:
+    enabled: false
+  iam:
+    nodeRole:
+      accessEntry:
+        forProvider:
+          tags:
+            Team: platform
+  accessEntries:
+    - principalArn: arn:aws:iam::123456789012:role/platform-admins
+      accessPolicies:
+        - policyArn: arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy
+          accessScope:
+            type: cluster
+      forProvider:
+        tags:
+          Team: platform
+          "cost:center": platform
+    - principalArn: arn:aws:iam::123456789012:role/viewers
+      kubernetesGroups: ["viewers"]
+      forProvider:
+        tags: {}

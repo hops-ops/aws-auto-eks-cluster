@@ -6,7 +6,8 @@
 {{ $readiness := $obs._readiness }}
 
 {{ if $am.render.accessEntries }}
-# Node role access entry - always created
+# Node role access entry and its policy, unless iam.nodeRole.accessEntry.enabled is false
+{{ if $am.iam.nodeRole.accessEntry.enabled }}
 ---
 apiVersion: eks.aws.m.upbound.io/v1beta1
 kind: AccessEntry
@@ -23,6 +24,10 @@ spec:
       name: {{ $am.cluster.name }}-node
     region: {{ $am.cluster.region }}
     type: EC2
+    {{- /* iam.nodeRole.accessEntry.forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $am.iam.nodeRole.accessEntry.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
@@ -47,6 +52,7 @@ spec:
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
+{{ end }}
 
 # Default admin access entry
 {{ if $am.render.defaultAdmin }}
@@ -114,6 +120,10 @@ spec:
     {{- if $entry.kubernetesGroups }}
     kubernetesGroups: {{ $entry.kubernetesGroups | toJson }}
     {{- end }}
+    {{- /* accessEntries[].forProvider: each key replaces the whole value written above. */}}
+    {{- range $key, $value := $entry.forProvider }}
+    {{ $key | toJson }}: {{ $value | toJson }}
+    {{- end }}
   providerConfigRef:
     name: {{ $am.providerConfig.name }}
     kind: {{ $am.providerConfig.kind }}
@@ -151,9 +161,10 @@ spec:
 # ==============================================================================
 {{ $clusterReady := $obs.cluster.ready }}
 {{ $nodeRoleReady := $obs.nodeRole.ready }}
+{{ $nodeEntryEnabled := $am.iam.nodeRole.accessEntry.enabled }}
 
 # Delete AccessEntry before node role
-{{ if and $nodeRoleReady (get $readiness "access-entry-node") }}
+{{ if and $nodeEntryEnabled $nodeRoleReady (get $readiness "access-entry-node") }}
 ---
 apiVersion: protection.crossplane.io/v1beta1
 kind: Usage
@@ -177,7 +188,7 @@ spec:
 {{ end }}
 
 # Delete node access entry before Cluster
-{{ if and $clusterReady (get $readiness "access-entry-node") }}
+{{ if and $nodeEntryEnabled $clusterReady (get $readiness "access-entry-node") }}
 ---
 apiVersion: protection.crossplane.io/v1beta1
 kind: Usage
@@ -201,7 +212,7 @@ spec:
 {{ end }}
 
 # Delete node access policy before Cluster
-{{ if and $clusterReady (get $readiness "access-policy-node") }}
+{{ if and $nodeEntryEnabled $clusterReady (get $readiness "access-policy-node") }}
 ---
 apiVersion: protection.crossplane.io/v1beta1
 kind: Usage
